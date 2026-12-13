@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мониторинг аномалий телеметрии</title>
+<style>
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --accent:#2563eb; --accent-soft:#eff6ff;
+    --danger:#dc2626; --warn:#f59e0b; --ok:#059669;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:14px; line-height:1.45;
+  }
+  .topbar{
+    background:linear-gradient(120deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);
+    color:#fff; padding:22px 28px; display:flex; align-items:center;
+    justify-content:space-between; gap:20px; flex-wrap:wrap;
+    box-shadow:0 6px 20px rgba(15,23,42,.15);
+  }
+  .brand{display:flex; align-items:center; gap:14px}
+  .logo{
+    width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
+    background:rgba(255,255,255,.14); font-size:20px; border:1px solid rgba(255,255,255,.25);
+  }
+  .brand h1{margin:0; font-size:19px; font-weight:650; letter-spacing:.2px}
+  .brand p{margin:2px 0 0; color:#c7d2fe; font-size:12.5px}
+  .badge{
+    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22);
+    padding:8px 14px; border-radius:999px; font-size:12.5px; color:#e0e7ff;
+  }
+  main{max-width:1240px; margin:26px auto 60px; padding:0 20px}
+  .kpis{display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:18px}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:18px 20px; box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.04);
+  }
+  .kpi{padding:14px 16px}
+  .kpi-label{display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px}
+  .kpi-value{display:block; font-size:24px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums}
+  .kpi-sub{display:block; color:var(--muted); font-size:11.5px; margin-top:2px}
+  .kpi-value.good{color:var(--ok)} .kpi-value.mid{color:var(--warn)} .kpi-value.bad{color:var(--danger)}
+  section.card{margin-bottom:18px}
+  h2{font-size:15px; margin:0 0 12px; font-weight:650}
+  .muted{color:var(--muted); font-weight:400; font-size:12.5px}
+  .toolbar{display:flex; gap:18px; align-items:end; flex-wrap:wrap; margin-bottom:10px}
+  .toolbar label{display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted)}
+  select{
+    appearance:none; padding:8px 32px 8px 12px; border:1px solid var(--line); border-radius:9px;
+    background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='1.6' fill='none'/></svg>") no-repeat right 11px center;
+    font-size:13px; color:var(--ink); min-width:180px; cursor:pointer;
+  }
+  select:focus{outline:2px solid #bfdbfe; border-color:#93c5fd}
+  .hint{margin-left:auto; color:var(--muted); font-size:12px}
+  .btn{
+    display:inline-block; padding:8px 14px; border:1px solid var(--line); border-radius:9px;
+    background:#fff; color:var(--ink); font-size:13px; cursor:pointer; text-decoration:none;
+    font-family:inherit; transition:background .15s,border-color .15s;
+  }
+  .btn:hover{background:var(--accent-soft); border-color:#bfdbfe}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .btn.primary:hover{background:#1d4ed8}
+  .btn:disabled{opacity:.55; cursor:default}
+  input[type=number]{
+    padding:8px 12px; border:1px solid var(--line); border-radius:9px; font-size:13px;
+    color:var(--ink); width:150px; font-family:inherit; font-variant-numeric:tabular-nums;
+  }
+  input[type=number]:focus{outline:2px solid #bfdbfe; border-color:#93c5fd}
+  #dataStatus{font-size:12.5px}
+  #dataStatus.error{color:var(--danger)}
+  #dataStatus.ok{color:var(--ok)}
+  .chart-wrap{width:100%; overflow:hidden}
+  svg.chart{width:100%; height:auto; display:block}
+  .legend{display:flex; gap:18px; flex-wrap:wrap; margin-top:8px; color:var(--muted); font-size:12px; align-items:center}
+  .legend span{display:inline-flex; align-items:center; gap:7px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);display:inline-block}
+  .band{width:14px;height:10px;border-radius:2px;display:inline-block}
+  .band.true{background:rgba(245,158,11,.28); border:1px solid rgba(245,158,11,.55)}
+  .band.pred{background:rgba(220,38,38,.22); border:1px solid rgba(220,38,38,.5)}
+  table{width:100%; border-collapse:collapse; font-size:13px}
+  th,td{text-align:left; padding:9px 10px; border-bottom:1px solid var(--line)}
+  th{color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.4px}
+  tbody tr:hover{background:#f8fafc}
+  td.num{font-variant-numeric:tabular-nums}
+  .tag{display:inline-block; padding:3px 9px; border-radius:999px; font-size:11.5px; background:#fee2e2; color:#991b1b}
+  .tag.soft{background:#eff6ff; color:#1d4ed8}
+  .empty{padding:26px; text-align:center; color:var(--muted)}
+  footer{max-width:1240px;margin:0 auto 40px;padding:0 20px;color:var(--muted);font-size:12px}
+  @media(max-width:700px){ .topbar{padding:18px} .kpi-value{font-size:20px} }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">◈</div>
+    <div>
+      <h1>Обнаружение аномалий в телеметрии</h1>
+      <p id="subtitle">Загрузка данных…</p>
+    </div>
+  </div>
+  <div class="badge" id="modelBadge">модель: —</div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card kpi">
+      <span class="kpi-label">F1-мера</span>
+      <span class="kpi-value" id="kpiF1">—</span>
+      <span class="kpi-sub" id="kpiF1Sub">на тестовой выборке</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">Precision</span>
+      <span class="kpi-value" id="kpiPrecision">—</span>
+      <span class="kpi-sub" id="kpiPrecisionSub">доля верных срабатываний</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">Recall</span>
+      <span class="kpi-value" id="kpiRecall">—</span>
+      <span class="kpi-sub" id="kpiRecallSub">доля найденных аномалий</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">События</span>
+      <span class="kpi-value" id="kpiEvents">—</span>
+      <span class="kpi-sub" id="kpiEventsSub">обнаружено</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">Ложные срабатывания</span>
+      <span class="kpi-value" id="kpiFP">—</span>
+      <span class="kpi-sub">точек вне аномалий</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar" style="margin-bottom:0">
+      <input type="file" id="fileInput" accept=".csv" hidden>
+      <button class="btn primary" id="loadBtn">Загрузить CSV…</button>
+      <label>Порог аномальности
+        <input type="number" id="thresholdInput" step="any" min="0" placeholder="авто">
+      </label>
+      <button class="btn" id="thresholdBtn">Применить порог</button>
+      <a class="btn" id="exportBtn" href="/api/export">Скачать результаты CSV</a>
+      <span class="hint" id="dataStatus"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <label>Метрика телеметрии
+        <select id="metricSelect">
+          {% for m in metrics %}
+          <option value="{{ m.key }}">{{ m.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Период
+        <select id="rangeSelect">
+          <option value="all">Весь период</option>
+          <option value="72h">Последние 72 часа</option>
+          <option value="24h">Последние 24 часа</option>
+        </select>
+      </label>
+      <span class="hint" id="periodHint"></span>
+    </div>
+    <div class="chart-wrap">
+      <svg id="metricChart" class="chart" viewBox="0 0 1000 300" role="img" aria-label="График метрики"></svg>
+    </div>
+    <div class="legend">
+      <span><i class="dot"></i>Значение метрики</span>
+      <span><i class="band true"></i>Истинная аномалия</span>
+      <span><i class="band pred"></i>Обнаруженная аномалия</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Оценка аномальности <span class="muted">· ошибка реконструкции автоэнкодера</span></h2>
+    <div class="chart-wrap">
+      <svg id="scoreChart" class="chart" viewBox="0 0 1000 220" role="img" aria-label="Оценка аномальности"></svg>
+    </div>
+    <div class="legend">
+      <span><i class="dot"></i>Оценка (MSE)</span>
+      <span><i class="band pred"></i>Обнаруженная аномалия</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Обнаруженные события <span class="muted" id="eventsCount"></span></h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Начало</th><th>Длительность</th><th>Макс. оценка</th><th>Тип аномалии</th><th>Признаки</th>
+          </tr>
+        </thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Дашборд работает локально. Источник данных: CSV с телеметрией или результатами обнаружения; загруженный файл анализируется моделью автоматически.
+</footer>
+
+<script>
+const API = {
+  summary: '/api/summary',
+  series: (metric, range) => `/api/series?metric=${encodeURIComponent(metric)}&range=${range}`,
+  anomalies: '/api/anomalies'
+};
+
+const state = { metric: 'cpu_percent', range: 'all', threshold: null };
+
+const FEATURE_LABELS = {{ feature_labels | tojson }};
+
+const TYPE_LABELS = {
+  latency_spike: 'Скачок задержки',
+  cpu_spike: 'Пик CPU',
+  error_burst: 'Всплеск ошибок',
+  queue_backlog: 'Затор очереди',
+  traffic_drop: 'Падение трафика',
+  memory_leak: 'Утечка памяти',
+  disk_saturation: 'Насыщение диска'
+};
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+function el(name, attrs) {
+  const node = document.createElementNS(SVGNS, name);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  return node;
+}
+
+function fmtNum(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1000) return value.toFixed(0);
+  if (abs >= 10) return value.toFixed(1);
+  if (abs >= 1) return value.toFixed(2);
+  if (abs === 0) return '0';
+  return value.toPrecision(2);
+}
+
+function fmtFeatures(value) {
+  if (!value) return '<span class="muted">—</span>';
+  return value.split(';').filter(Boolean)
+    .map(name => `<span class="tag soft">${FEATURE_LABELS[name] || name}</span>`)
+    .join(' ');
+}
+
+function fmtTime(iso, withDate) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const pad = n => String(n).padStart(2, '0');
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return withDate ? `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${time}` : time;
+}
+
+function ranges(points, key) {
+  const out = [];
+  let start = null;
+  points.forEach((p, i) => {
+    if (p[key]) { if (start === null) start = i; }
+    else if (start !== null) { out.push([start, i - 1]); start = null; }
+  });
+  if (start !== null) out.push([start, points.length - 1]);
+  return out;
+}
+
+function drawChart(svg, points, opts) {
+  svg.innerHTML = '';
+  if (!points.length) {
+    svg.appendChild(el('text', {x: 500, y: 150, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 14}))
+      .textContent = 'Нет данных за выбранный период';
+    return;
+  }
+  const W = 1000, H = opts.height;
+  const key = opts.valueKey || 'v';
+  const m = {l: 62, r: 18, t: 14, b: 32};
+  const xs = points.map(p => new Date(p.t).getTime());
+  const xmin = Math.min(...xs), xmax = Math.max(...xs);
+  const values = points.map(p => p[key]).filter(v => v !== null && Number.isFinite(v));
+  if (!values.length) return;
+  let ymin = Math.min(...values), ymax = Math.max(...values);
+  if (ymin === ymax) { ymin -= 1; ymax += 1; }
+  const padY = (ymax - ymin) * 0.10;
+  ymin -= padY; ymax += padY;
+
+  const x = t => m.l + (t - xmin) / (xmax - xmin || 1) * (W - m.l - m.r);
+  const y = v => H - m.b - (v - ymin) / (ymax - ymin || 1) * (H - m.t - m.b);
+
+  // Фоновые полосы аномалий
+  const bandGroups = [
+    {key: 'y', fill: 'rgba(245,158,11,0.16)'},
+    {key: 'p', fill: 'rgba(220,38,38,0.16)'}
+  ];
+  bandGroups.forEach(group => {
+    ranges(points, group.key).forEach(([s, e]) => {
+      const x1 = x(new Date(points[s].t).getTime());
+      const x2 = x(new Date(points[e].t).getTime());
+      svg.appendChild(el('rect', {
+        x: x1, y: m.t, width: Math.max(x2 - x1, 1), height: H - m.t - m.b,
+        fill: group.fill
+      }));
+    });
+  });
+
+  // Сетка и подписи Y
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const value = ymin + (ymax - ymin) * i / ticks;
+    const yy = y(value);
+    svg.appendChild(el('line', {x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: '#e2e8f0', 'stroke-width': 1}));
+    const label = el('text', {x: m.l - 8, y: yy + 4, 'text-anchor': 'end', fill: '#64748b', 'font-size': 11});
+    label.textContent = fmtNum(value);
+    svg.appendChild(label);
+  }
+
+  // Подписи X
+  const xTicks = 6;
+  for (let i = 0; i <= xTicks; i++) {
+    const t = xmin + (xmax - xmin) * i / xTicks;
+    const xx = x(t);
+    svg.appendChild(el('line', {x1: xx, x2: xx, y1: H - m.b, y2: H - m.b + 5, stroke: '#cbd5e1', 'stroke-width': 1}));
+    const label = el('text', {x: xx, y: H - m.b + 18, 'text-anchor': 'middle', fill: '#64748b', 'font-size': 10.5});
+    label.textContent = fmtTime(new Date(t).toISOString(), true);
+    svg.appendChild(label);
+  }
+
+  // Линия
+  let path = '';
+  let started = false;
+  points.forEach(p => {
+    if (p.v === null || !Number.isFinite(p.v)) { started = false; return; }
+    const px = x(new Date(p.t).getTime());
+    const py = y(p.v);
+    path += (started ? 'L' : 'M') + px.toFixed(2) + ' ' + py.toFixed(2) + ' ';
+    started = true;
+  });
+  if (path) {
+    svg.appendChild(el('path', {
+      d: path, fill: 'none', stroke: opts.color, 'stroke-width': 1.5,
+      'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke'
+    }));
+  }
+
+  // Порог (для графика оценки)
+  if (opts.threshold !== null && opts.threshold !== undefined) {
+    const yy = y(opts.threshold);
+    svg.appendChild(el('line', {
+      x1: m.l, x2: W - m.r, y1: yy, y2: yy,
+      stroke: '#dc2626', 'stroke-width': 1.2, 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke'
+    }));
+    const label = el('text', {x: W - m.r - 6, y: yy - 6, 'text-anchor': 'end', fill: '#dc2626', 'font-size': 11});
+    label.textContent = `порог ${fmtNum(opts.threshold)}`;
+    svg.appendChild(label);
+  }
+
+  // Точки обнаруженных аномалий
+  if (opts.showPoints) {
+    points.forEach(p => {
+      if (!p.p || p[key] === null || !Number.isFinite(p[key])) return;
+      svg.appendChild(el('circle', {
+        cx: x(new Date(p.t).getTime()), cy: y(p[key]), r: 2.6,
+        fill: '#dc2626', 'fill-opacity': 0.85
+      }));
+    });
+  }
+}
+
+async function loadSummary() {
+  const summary = await (await fetch(API.summary)).json();
+  state.threshold = summary.threshold;
+  const labeled = summary.labeled !== false;
+  const f1 = summary.f1;
+  const f1El = document.getElementById('kpiF1');
+  f1El.textContent = f1 === undefined ? '—' : f1.toFixed(3);
+  f1El.classList.remove('good', 'mid', 'bad');
+  if (f1 >= 0.85) f1El.classList.add('good');
+  else if (f1 >= 0.65) f1El.classList.add('mid');
+  else if (f1 !== undefined) f1El.classList.add('bad');
+  document.getElementById('kpiF1Sub').textContent =
+    labeled ? 'на тестовой выборке' : 'нет разметки is_anomaly';
+
+  document.getElementById('kpiPrecision').textContent =
+    summary.precision === undefined ? '—' : summary.precision.toFixed(3);
+  document.getElementById('kpiPrecisionSub').textContent =
+    labeled ? 'доля верных срабатываний' : 'нужна разметка';
+  document.getElementById('kpiRecall').textContent =
+    summary.recall === undefined ? '—' : summary.recall.toFixed(3);
+  document.getElementById('kpiRecallSub').textContent =
+    labeled ? 'доля найденных аномалий' : 'нужна разметка';
+
+  if (labeled && summary.total_events !== undefined) {
+    document.getElementById('kpiEvents').textContent =
+      `${summary.detected_events ?? '—'}/${summary.total_events}`;
+    document.getElementById('kpiEventsSub').textContent = 'инцидентов обнаружено';
+  } else {
+    document.getElementById('kpiEvents').textContent =
+      summary.episodes ?? summary.predicted_anomalies ?? '—';
+    document.getElementById('kpiEventsSub').textContent =
+      summary.episodes !== undefined ? 'аномальных эпизодов' : 'аномальных точек';
+  }
+  document.getElementById('kpiFP').textContent =
+    labeled ? (summary.false_positives ?? '—') : '—';
+
+  const source = summary.source ? `${summary.source} · ` : '';
+  document.getElementById('subtitle').textContent =
+    `${source}сервис ${summary.service || '—'} · ${summary.period ? fmtTime(summary.period[0], true) + ' — ' + fmtTime(summary.period[1], true) : ''}`;
+  document.getElementById('modelBadge').textContent =
+    `модель: ${summary.model_arch || '—'} · окно ${summary.window || '—'} мин · порог ${summary.threshold != null ? summary.threshold.toFixed(4) : '—'}`;
+  document.getElementById('periodHint').textContent =
+    labeled
+      ? `${summary.points ?? '—'} точек · precision ${summary.precision ?? '—'} · recall ${summary.recall ?? '—'}`
+      : `${summary.points ?? '—'} точек · разметка отсутствует`;
+  const thresholdInput = document.getElementById('thresholdInput');
+  if (document.activeElement !== thresholdInput && summary.threshold != null) {
+    thresholdInput.value = Number(summary.threshold.toPrecision(6));
+  }
+}
+
+async function loadSeries() {
+  const data = await (await fetch(API.series(state.metric, state.range))).json();
+  drawChart(document.getElementById('metricChart'), data.points, {
+    height: 300, color: '#0f766e', showPoints: true, valueKey: 'v'
+  });
+  drawChart(document.getElementById('scoreChart'), data.points, {
+    height: 220, color: '#2563eb', showPoints: true, threshold: state.threshold, valueKey: 's'
+  });
+}
+
+async function loadEvents() {
+  const data = await (await fetch(API.anomalies)).json();
+  document.getElementById('eventsCount').textContent = `· всего ${data.total}`;
+  const body = document.getElementById('eventsBody');
+  body.innerHTML = '';
+  if (!data.events.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">Аномалии не обнаружены</td></tr>';
+    return;
+  }
+  data.events.forEach(event => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${fmtTime(event.start, true)}</td>
+      <td class="num">${event.duration_min} мин</td>
+      <td class="num">${fmtNum(event.max_score)}</td>
+      <td>${event.true_type ? `<span class="tag">${TYPE_LABELS[event.true_type] || event.true_type}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${fmtFeatures(event.top_features)}</td>`;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById('metricSelect').addEventListener('change', e => {
+  state.metric = e.target.value;
+  loadSeries();
+});
+document.getElementById('rangeSelect').addEventListener('change', e => {
+  state.range = e.target.value;
+  loadSeries();
+});
+
+async function refreshAll() {
+  await loadSummary();
+  await Promise.all([loadSeries(), loadEvents()]);
+}
+
+function setStatus(text, kind) {
+  const node = document.getElementById('dataStatus');
+  node.textContent = text;
+  node.className = 'hint' + (kind ? ' ' + kind : '');
+}
+
+const fileInput = document.getElementById('fileInput');
+const loadBtn = document.getElementById('loadBtn');
+loadBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  loadBtn.disabled = true;
+  setStatus(`Анализ ${file.name}…`);
+  try {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await fetch('/api/load', {method: 'POST', body: form});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || response.statusText);
+    const threshold = result.threshold != null ? Number(result.threshold.toPrecision(6)) : '—';
+    setStatus(`Загружено: ${result.points} точек · порог ${threshold}`, 'ok');
+    await refreshAll();
+  } catch (err) {
+    setStatus('Ошибка: ' + err.message, 'error');
+  } finally {
+    loadBtn.disabled = false;
+    fileInput.value = '';
+  }
+});
+
+document.getElementById('thresholdBtn').addEventListener('click', async () => {
+  const value = parseFloat(document.getElementById('thresholdInput').value);
+  if (!Number.isFinite(value) || value < 0) {
+    setStatus('Введите неотрицательный порог', 'error');
+    return;
+  }
+  try {
+    const response = await fetch('/api/threshold', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({value})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || response.statusText);
+    setStatus(`Порог ${value}: аномальных точек — ${result.predicted_anomalies}`, 'ok');
+    await refreshAll();
+  } catch (err) {
+    setStatus('Ошибка: ' + err.message, 'error');
+  }
+});
+
+(async () => {
+  try {
+    await refreshAll();
+  } catch (err) {
+    console.error(err);
+    document.getElementById('subtitle').textContent = 'Ошибка загрузки данных: ' + err;
+  }
+})();
+</script>
+</body>
+</html>
